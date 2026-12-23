@@ -40,7 +40,7 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--bd);border-
 <div class="nav" id="nav"></div>
 <div id="v"></div>
 <script>
-var S={start:"",accts:[],tx:[],bud:{},rec:[]},tab="home",scope="all",msg="";
+var S={start:"",accts:[],tx:[],bud:{},rec:[]},tab="home",scope="all",acctView="all",msg="";
 var FN={P:"Pribadi",H:"Rumah Tangga",U:"Belum dialokasi"};
 var TP={ip:"Pemasukan pribadi",ih:"Dana rumah tangga masuk (transfer suami)",ex:"Pengeluaran",sv:"Tabungan / investasi (bukan pengeluaran)",tf:"Transfer antar rekening",al:"Alokasi antar dana"};
 var PINC=["Gaji","Bonus","THR","Tunjangan","Usaha","Lainnya"];
@@ -73,11 +73,40 @@ else if(t.type=="tf"){a[t.acct]-=m;a[t.to]+=m}
 else if(t.type=="al"){f[t.fund]-=m;f[t.to]+=m}});
 return{a:a,f:f}}
 function nm(id){var x=S.accts.filter(function(a){return a.id==id})[0];return x?x.name:"?"}
-function nav(){var T=[["home","Beranda"],["tx","Transaksi"],["bud","Anggaran"],["lap","Laporan"],["ast","Aset"],["pln","Rencana"],["set","Atur"]];
+function nav(){var T=[["home","Beranda"],["rek","Rekening"],["tx","Transaksi"],["bud","Anggaran"],["lap","Laporan"],["ast","Aset"],["pln","Rencana"],["set","Atur"]];
 $("nav").innerHTML=T.map(function(t){return'<button class="'+(tab==t[0]?"on":"")+'" onclick="go(\''+t[0]+'\')">'+t[1]+"</button>"}).join("")}
 function go(t){tab=t;msg="";draw()}
 function draw(){nav();if(!S.start||!S.accts.length){if(tab!="set")tab="set"}
-S.bud=S.bud||{};S.rec=S.rec||[];$("v").innerHTML=tab=="home"?home():tab=="tx"?txv():tab=="bud"?budv():tab=="lap"?lapv():tab=="ast"?astv():tab=="pln"?plnv():setv()}
+S.bud=S.bud||{};S.rec=S.rec||[];$("v").innerHTML=tab=="home"?home():tab=="rek"?rekeningv():tab=="tx"?txv():tab=="bud"?budv():tab=="lap"?lapv():tab=="ast"?astv():tab=="pln"?plnv():setv()}
+function rekeningv(){
+  var c=calc(),total=0;
+  S.accts.forEach(function(a){total+=c.a[a.id]||0});
+  var h='<div class="cd"><div class="mu">Total seluruh rekening</div><div class="big">'+rp(total)+'</div><div class="mu">Saldo aktual berdasarkan saldo awal dan transaksi tercatat</div></div>';
+  if(!S.accts.length)return h+'<div class="cd">Belum ada rekening. Tambahkan rekening melalui menu Atur.</div>';
+  h+='<div class="cd"><h2>Daftar rekening</h2>';
+  h+=S.accts.map(function(a){var active=String(acctView)===String(a.id);return '<button style="display:block;width:100%;text-align:left;padding:12px;margin:6px 0;border:1px solid var(--bd);border-radius:10px;background:'+(active?'var(--bg)':'var(--cd)')+';color:var(--tx);font:inherit" onclick="acctView='+a.id+';draw()"><div class="r" style="border:0;padding:0"><b>'+esc(a.name)+'</b><b>'+rp(c.a[a.id]||0)+'</b></div><div class="mu">'+(active?'Sedang dipilih · ':'')+'Saldo awal '+rp(a.open)+'</div></button>'}).join('');
+  h+='</div>';
+  var selected=S.accts.filter(function(a){return String(a.id)===String(acctView)})[0];
+  h+='<div class="cd"><h2>Riwayat rekening</h2><label>Pilih rekening</label><select onchange="acctView=this.value;draw()"><option value="all"'+(acctView==="all"?' selected':'')+'>Semua rekening</option>'+S.accts.map(function(a){return '<option value="'+a.id+'"'+(String(acctView)===String(a.id)?' selected':'')+'>'+esc(a.name)+'</option>'}).join('')+'</select>';
+  var rows=[];
+  S.tx.forEach(function(t){
+    if(t.type==='al')return;
+    var incoming=(t.type==='ip'||t.type==='ih')&&String(t.acct)===String(acctView);
+    var outgoing=(t.type==='ex'||t.type==='sv')&&String(t.acct)===String(acctView);
+    var transferOut=t.type==='tf'&&String(t.acct)===String(acctView);
+    var transferIn=t.type==='tf'&&String(t.to)===String(acctView);
+    if(acctView==='all'){incoming=t.type==='ip'||t.type==='ih';outgoing=t.type==='ex'||t.type==='sv';transferOut=t.type==='tf';transferIn=false}
+    if(!(incoming||outgoing||transferOut||transferIn))return;
+    var label=incoming?(t.type==='ip'?'Pemasukan pribadi':'Dana rumah tangga masuk'):outgoing?(t.type==='sv'?'Tabungan / investasi':'Pengeluaran'):transferOut?'Transfer ke '+nm(t.to):'Transfer dari '+nm(t.acct);
+    var sign=incoming||transferIn?'+':'−';
+    var detail=(t.cat||label)+(t.desc?' · '+t.desc:'');
+    rows.push({date:t.date,id:t.id,html:'<div class="r"><div><b>'+esc(detail)+'</b><div class="mu">'+t.date+' · '+esc(label)+'</div></div><b class="'+(incoming||transferIn?'in':outgoing?'out':'')+'">'+sign+rp(t.amt)+'</b></div>'});
+  });
+  rows.sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:b.id-a.id});
+  h+=rows.length?rows.map(function(r){return r.html}).join(''):'<div class="mu" style="margin-top:8px">Belum ada transaksi untuk rekening ini.</div>';
+  h+='</div><div class="cd"><div class="mu">Tips: tambah atau ubah rekening melalui menu Atur. Catat perpindahan uang antarbank sebagai Transfer antar rekening di menu Transaksi agar tidak dihitung sebagai pengeluaran.</div></div>';
+  return h;
+}
 function home(){var c=calc(),ym=today().slice(0,7),inf=0,ex=0,exP=0,exH=0;
 S.tx.forEach(function(t){if(t.date.slice(0,7)!=ym)return;
 if(t.type=="ip"&&scope!="H")inf+=t.amt;if(t.type=="ih"&&scope!="P")inf+=t.amt;
